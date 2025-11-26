@@ -1,0 +1,161 @@
+/* Global settings */
+body {
+    margin: 0;
+    padding: 0;
+    background: #2B0A3D;
+    color: #ffffff;
+    font-family: 'Work Sans', sans-serif;
+}
+
+/* Make everything cleaner */
+* {
+    box-sizing: border-box;
+}
+
+/* Center container globally */
+.container-main {
+    max-width: 900px;
+    margin: 50px auto;
+    padding: 30px;
+}
+
+/* Headings */
+h1, h2, h3, h4 {
+    color: #ffffff;
+    font-weight: 600;
+}
+
+/* Card UI */
+.card-ui, .form-box {
+    background: rgba(255, 255, 255, 0.06);
+    border-radius: 14px;
+    padding: 30px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+}
+
+/* Input fields */
+input, select, textarea {
+    width: 100%;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: none;
+    outline: none;
+    margin-bottom: 16px;
+    font-size: 16px;
+    font-family: 'Work Sans', sans-serif;
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+}
+
+input::placeholder, textarea::placeholder {
+    color: rgba(255, 255, 255, 0.5);
+}
+
+/* Labels */
+label {
+    font-size: 15px;
+    margin-bottom: 4px;
+    display: block;
+    font-weight: 500;
+}
+
+/* Buttons */
+button {
+    width: 100%;
+    background: #7A2BBE;
+    padding: 14px;
+    color: #ffffff;
+    font-size: 18px;
+    border-radius: 12px;
+    border: none;
+    cursor: pointer;
+    font-weight: 600;
+    transition: 0.2s;
+    margin-top: 8px;
+}
+
+button:hover {
+    background: #9d46ea;
+    transform: translateY(-2px);
+}
+
+/* Loader and status text */
+#status {
+    margin-top: 20px;
+    font-size: 18px;
+    font-weight: 500;
+    color: #d9c4ff;
+}
+
+/* Results Box */
+#results {
+    margin-top: 25px;
+    padding: 20px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+/* Responsive layout */
+@media (max-width: 600px) {
+    .container-main {
+        padding: 20px;
+        margin: 20px;
+    }
+
+    button {
+        padding: 12px;
+        font-size: 16px;
+    }
+}
+
+/* Table styling (backtest results) */
+table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 20px;
+    color: white;
+}
+
+table th, table td {
+    padding: 12px;
+}
+
+table th {
+    background: #3A1550 !important;   /* strong purple */
+    color: #ffffff !important;        /* clear white text */
+    font-weight: 600;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.25);
+}
+table td {
+    background: rgba(255, 255, 255, 0.04) !important;
+    color: #ffffff !important;
+}
+
+table tr:first-child th {
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+}
+
+table tr:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+/* Force override ALL inline table styles */
+table thead, table thead tr, table thead th {
+    background-color: #3A1550 !important;   /* dark purple */
+    color: #ffffff !important;              /* white text */
+    border: none !important;
+}
+
+table td {
+    background: rgba(255, 255, 255, 0.04) !important;
+    color: #ffffff !important;
+    border: none !important;
+}
+
+table tr {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15) !important;
+}

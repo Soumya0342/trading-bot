@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ML Trading Bot Backtester</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .container { max-width: 600px; margin: auto; padding: 20px; border: 1px solid #ccc; border-radius: 8px; }
+        label { display: block; margin-top: 10px; font-weight: bold; }
+        input, select { width: 100%; padding: 8px; margin-top: 5px; box-sizing: border-box; }
+        button { margin-top: 20px; padding: 10px 15px; background-color: #007bff; color: white; border: none; border-radius: 5px; cursor: pointer; }
+        #status-area { margin-top: 20px; padding: 10px; border: 1px dashed #007bff; min-height: 50px; }
+        .status-success { color: green; font-weight: bold; }
+        .status-error { color: red; font-weight: bold; }
+    </style>
+    <link rel="stylesheet" href="/static/style.css">
+    <link rel="preconnect" href="https://fonts.gstatic.com">
+    <link href="https://fonts.googleapis.com/css2?family=Work+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="container-main">
+        <h2>📊 ML Bot Backtest Parameters</h2>
+        <form id="backtest-form">
+            <label for="symbol">Symbol:</label>
+            <input type="text" id="symbol" value="XAUUSD">
+
+            <label for="n_bars">Data Bars (Training & Backtesting):</label>
+            <input type="number" id="n_bars" value="10000">
+
+            <label for="tp_pips">Take Profit (Pips/Points):</label>
+            <input type="number" id="tp_pips" value="450">
+
+            <label for="sl_pips">Stop Loss (Pips/Points):</label>
+            <input type="number" id="sl_pips" value="300">
+            <hr>
+            <h4>MT5 Account Credentials (Optional for Backtesting)</h4>
+
+            <label for="mt5_account">MT5 Account Number:</label>
+            <input type="number" id="mt5_account" placeholder="Enter user's account (e.g., 5033249560)">
+            
+            <label for="mt5_password">MT5 Password:</label>
+            <input type="password" id="mt5_password" placeholder="Enter user's password">
+
+            <label for="mt5_server">MT5 Server Name:</label>
+            <input type="text" id="mt5_server" placeholder="Enter user's server (e.g., MetaQuotes-Demo)">
+        
+            <button type="submit" id="start-button">Start Backtest</button>
+        </form>
+
+        <hr>
+        <h3>Processing Status</h3>
+        <div id="status-area">Ready to start a job.</div>
+        
+        <h3>Backtest Results</h3>
+        <div id="results-area"></div>
+    </div>
+
+<script>
+    document.getElementById('backtest-form').addEventListener('submit', function(e) {
+        e.preventDefault();
+        startBacktest();
+    });
+
+    // ... (Existing variables remain: statusArea, resultsArea, startButton, pollingInterval) ...
+    const statusArea = document.getElementById('status-area');
+    const resultsArea = document.getElementById('results-area');
+    const startButton = document.getElementById('start-button');
+    let pollingInterval = null;
+
+
+    function updateStatus(message, isError = false) {
+        statusArea.innerHTML = message;
+        statusArea.className = isError ? 'status-error' : '';
+    }
+
+    async function startBacktest() {
+        startButton.disabled = true;
+        updateStatus('Submitting job to server...');
+        resultsArea.innerHTML = '';
+
+        // 1. Collect form data
+        const params = {
+            symbol: document.getElementById('symbol').value,
+            n_bars: parseInt(document.getElementById('n_bars').value),
+            tp_pips: parseFloat(document.getElementById('tp_pips').value),
+            sl_pips: parseFloat(document.getElementById('sl_pips').value),
+            mt5_account: document.getElementById('mt5_account').value || null,
+            mt5_password: document.getElementById('mt5_password').value || null,
+            mt5_server: document.getElementById('mt5_server').value || null
+        };
+
+        // clear any previous interval just in case
+        if (pollingInterval) {
+            clearInterval(pollingInterval);
+            pollingInterval = null;
+        }
+
+        try {
+            // 2. Send POST request to start the Celery task
+            const response = await fetch('/api/backtest', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(params)
+            });
+
+            if (!response.ok) throw new Error(`Failed to submit backtest job. HTTP ${response.status}`);
+
+            const data = await response.json();
+            const taskId = data.task_id;
+
+            updateStatus(`Job accepted. Task ID: ${taskId}. Waiting for worker to start...`);
+
+            // 3. Start polling for status (store interval so we can clear it)
+            pollingInterval = setInterval(() => checkStatus(taskId), 3000); // Check every 3 seconds
+
+        } catch (error) {
+            updateStatus(`ERROR: ${error.message}`, true);
+            startButton.disabled = false;
+        }
+    }
+
+    async function checkStatus(taskId) {
+        try {
+            const response = await fetch(`/api/task_status/${taskId}`);
+            const data = await response.json();
+
+            if (data.status === 'error') {
+                updateStatus(`ERROR: ${data.message}`, true);
+                clearInterval(pollingInterval);
+                startButton.disabled = false;
+                return;
+            }
+
+            const summary = data.summary || {};
+            const state = (summary.status || 'UNKNOWN').toUpperCase();
+            updateStatus(`Task status: ${state}.`);
+
+            if (state === 'SUCCESS') {
+                clearInterval(pollingInterval);
+                await fetchDetailedResults(taskId, summary);
+                startButton.disabled = false;
+            } else if (state === 'FAILURE') {
+                clearInterval(pollingInterval);
+                updateStatus('JOB FAILED. Check server logs for error details.', true);
+                startButton.disabled = false;
+            } else {
+                // PENDING or STARTED — keep polling
+            }
+
+        } catch (error) {
+            clearInterval(pollingInterval);
+            updateStatus(`Polling ERROR: ${error.message}`, true);
+            startButton.disabled = false;
+        }
+
+    }
+
+    // --- ✅ NEW FUNCTION TO FETCH AND DISPLAY DETAILED TRADES ---
+    async function fetchDetailedResults(taskId, summaryResult) {
+        updateStatus("Job finished. Fetching detailed results...");
+
+        try {
+            const response = await fetch(`/api/backtest_results/${taskId}`);
+            if (!response.ok) throw new Error('Failed to fetch detailed trades.');
+
+            const data = await response.json();
+            const trades = data.trades || [];
+
+            // Prefer fresh summary from this response; fallback to previous one if needed
+            const summary = data.summary || summaryResult || {};
+
+            const finalBalanceText =
+                summary.final_balance_display ?? summary.final_balance ?? 'N/A';
+            const maxDrawdownText =
+                summary.max_drawdown_display ?? summary.max_drawdown ?? 'N/A';
+
+            const buyThrText =
+                summary.buy_threshold_display ??
+                (summary.buy_threshold != null
+                    ? Number(summary.buy_threshold).toFixed(3)
+                    : 'Auto');
+            const sellThrText =
+                summary.sell_threshold_display ??
+                (summary.sell_threshold != null
+                    ? Number(summary.sell_threshold).toFixed(3)
+                    : 'Auto');
+
+            // Build the table header
+            let tradesTableHTML = `
+                <table style="width:100%; border-collapse: collapse; margin-top: 15px;">
+                    <thead>
+                        <tr>
+                            <th>Type</th>
+                            <th>Entry Price</th>
+                            <th>Exit Price</th>
+                            <th>Profit ($)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+
+            // Build the table rows
+            trades.forEach(trade => {
+                const profitColor = trade.profit >= 0 ? 'green' : 'red';
+                tradesTableHTML += `
+                    <tr>
+                        <td style="padding: 8px; border: 1px solid #ddd; text-align: center;">${trade.type}</td>
+                        <td style="padding: 8px; border: 1px solid #ddd; text-align: right;">${Number(trade.entry_price).toFixed(5)}</td>
+                        <td style="padding: 8px; border: 1px solid #ddd; text-align: right;">${Number(trade.exit_price).toFixed(5)}</td>
+                        <td style="padding: 8px; border: 1px solid #ddd; text-align: right; color: ${profitColor};">
+                            ${trade.profit}
+                        </td>
+                    </tr>
+                `;
+            });
+            tradesTableHTML += `</tbody></table>`;
+
+            // Display the final results (summary + trades)
+            resultsArea.innerHTML = `
+                <h4>✅ Backtest Completed Successfully!</h4>
+                <p><strong>Final Balance:</strong> $${finalBalanceText}</p>
+                <p><strong>Max Drawdown:</strong> ${maxDrawdownText}</p>
+                <p><strong>Total Trades:</strong> ${summary.total_trades ?? trades.length}</p>
+                <p><strong>Buy Threshold Used:</strong> ${buyThrText}</p>
+                <p><strong>Sell Threshold Used:</strong> ${sellThrText}</p>
+                <hr>
+                <h4>Detailed Trade Log (${trades.length} trades)</h4>
+                ${tradesTableHTML}
+            `;
+            updateStatus("Results loaded and displayed.", false);
+
+        } catch (error) {
+            updateStatus(`ERROR Fetching Details: ${error.message}`, true);
+        }
+    }
+</script>
+</body>
+</html>
